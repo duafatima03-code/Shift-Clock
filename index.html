@@ -177,7 +177,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
     <p class="sub muted">Your shifts are saved only on this phone. Download a backup now and then, and use it to move your data to a new phone.</p>
     <div class="row" style="margin-bottom:30px"><button class="sec" id="bkDown">Download backup</button><button class="sec" id="bkUp">Restore from backup</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="muted small" style="text-align:center;margin:0 0 24px">Shift clock · version 7</p>
+    <p class="muted small" style="text-align:center;margin:0 0 24px">Shift clock · version 8</p>
   </div>
 </section>
 
@@ -836,7 +836,7 @@ function render(){
   $('#histJobs').innerHTML=hasP?chip('all','All jobs',histFilter==='all')+S.jobs.map(j=>chip(j.id,j.name,histFilter===j.id)).join(''):'';
   const ps=S.periods.filter(p=>!multi||histFilter==='all'||p.jobId===histFilter).sort((x,y)=>y.paidAt-x.paidAt);
   const open=new Set($$('details.past[open]').map(d=>d.dataset.id));
-  $('#hist').innerHTML=ps.length?ps.map(p=>{const c=calcPay(p.pay,p.shifts||[]),pe=p.expenses||[],et=expTotal(pe);return '<details class="past" data-id="'+esc(p.id)+'"'+(open.has(p.id)?' open':'')+'><summary><b>'+(S.jobs.length>1||p.jobName!==S.jobs[0].name?esc(p.jobName)+' · ':'')+'Paid '+esc(dFy(p.paidAt))+'</b><span class="amt">'+(c.has||et?money(c.total+et):'')+'</span><span class="muted small">'+esc(p.from?dF(p.from):'')+' – '+esc(p.to?dF(p.to):'')+' · '+(+p.hours||0).toFixed(2)+' h · '+(p.days||0)+' days</span><span class="muted small">'+esc(payShort(p.pay))+'</span></summary><div class="in">'+reportHTML(p.shifts||[],p.pay,false,pe)+'<div class="row actions" style="margin:4px 0 12px"><button class="sec" data-copyp="'+esc(p.id)+'">Copy this report</button><button class="sec" data-pdfp="'+esc(p.id)+'">Export PDF</button></div></div></details>'}).join(''):'<div class="empty">No past reports yet. When you tap “I got paid”, the report is saved here.</div>';
+  $('#hist').innerHTML=ps.length?ps.map(p=>{const c=calcPay(p.pay,p.shifts||[]),pe=p.expenses||[],et=expTotal(pe);return '<details class="past" data-id="'+esc(p.id)+'"'+(open.has(p.id)?' open':'')+'><summary><b>'+(S.jobs.length>1||p.jobName!==S.jobs[0].name?esc(p.jobName)+' · ':'')+'Paid '+esc(dFy(p.paidAt))+'</b><span class="amt">'+(c.has||et?money(c.total+et):'')+'</span><span class="muted small">'+esc(p.from?dF(p.from):'')+' – '+esc(p.to?dF(p.to):'')+' · '+(+p.hours||0).toFixed(2)+' h · '+(p.days||0)+' day'+(p.days===1?'':'s')+'</span><span class="muted small">'+esc(payShort(p.pay))+'</span></summary><div class="in">'+reportHTML(p.shifts||[],p.pay,false,pe)+'<div class="row actions" style="margin:4px 0 12px"><button class="sec" data-copyp="'+esc(p.id)+'">Copy this report</button><button class="sec" data-pdfp="'+esc(p.id)+'">Export PDF</button><button class="bad" data-delp="'+esc(p.id)+'">Delete report</button></div></div></details>'}).join(''):'<div class="empty">No past reports yet. When you tap “I got paid”, the report is saved here.</div>';
   tick();
 }
 function tick(){
@@ -1129,6 +1129,15 @@ $('#pdfRep').addEventListener('click',e=>{
   exportPdf(l,J,'Work report','Since '+dFy(from)+' - not paid yet',J.name,fileBase(J.name)+dayKey(Date.now())+'.pdf',e.currentTarget,ex);
 });
 $('#hist').addEventListener('click',e=>{
+  const b=e.target.closest('[data-delp]');if(!b)return;
+  const p=S.periods.find(x=>x.id===b.dataset.delp);if(!p)return;
+  const items=(p.expenses||[]).length;
+  openSheet('<h3>Delete this report?</h3><p>'+esc(p.jobName)+' · paid '+esc(dFy(p.paidAt))+'<br>'+(p.shifts||[]).length+' shift'+((p.shifts||[]).length===1?'':'s')+(items?' · '+items+' projects/expenses':'')+' · '+(+p.hours||0).toFixed(2)+' hours</p><p class="muted small">This permanently removes the report and everything in it from this phone. It can’t be undone. If you might need it later, export the PDF or download a backup first.</p><div class="row"><button class="sec" id="dNo">Keep it</button><button class="bad" id="dYes">Delete report</button></div>',box=>{
+    box.querySelector('#dNo').onclick=closeSheet;
+    box.querySelector('#dYes').onclick=()=>{S.periods=S.periods.filter(x=>x.id!==p.id);save();closeSheet();render()};
+  });
+});
+$('#hist').addEventListener('click',e=>{
   const c=e.target.closest('[data-copyp]'),f=e.target.closest('[data-pdfp]');
   const p=S.periods.find(x=>x.id===(c||f||{}).dataset?.[c?'copyp':'pdfp']);if(!p)return;
   if(c)copyText(reportText(p.shifts||[],p.pay,'Work report – paid '+dFy(p.paidAt),p.jobName,p.expenses||[]),c);
@@ -1139,7 +1148,7 @@ $('#hist').addEventListener('click',e=>{
 $$('[data-paid]').forEach(btn=>btn.addEventListener('click',()=>{
   const J=cur(),list=sorted(shiftsOf(J.id)),ex=expOf(J.id);if(!list.length&&!ex.length)return;
   const h=totalH(list),busy=S.active&&S.active.jobId===J.id,c=calcPay(J,list),et=expTotal(ex);
-  openSheet('<h3>Mark '+esc(J.name)+' as paid?</h3><p>'+daysOf(list)+' days · '+h.toFixed(2)+' hours'+(c.has?' · '+money(c.total):'')+(ex.length?' · '+money(et)+' in projects & expenses':'')+'</p><p class="muted small">The report will be saved under Past, and this job’s hours and report will start fresh at zero.'+(S.jobs.length>1?' Your other jobs aren’t affected.':'')+(busy?' You’re clocked in right now — that shift will count toward the next pay period.':'')+'</p><div class="row"><button class="sec" id="pNo">Cancel</button><button class="pri" id="pYes">Yes, I got paid</button></div>',box=>{
+  openSheet('<h3>Mark '+esc(J.name)+' as paid?</h3><p>'+daysOf(list)+' day'+(daysOf(list)===1?'':'s')+' · '+h.toFixed(2)+' hours'+(c.has?' · '+money(c.total):'')+(ex.length?' · '+money(et)+' in projects & expenses':'')+'</p><p class="muted small">The report will be saved under Past, and this job’s hours and report will start fresh at zero.'+(S.jobs.length>1?' Your other jobs aren’t affected.':'')+(busy?' You’re clocked in right now — that shift will count toward the next pay period.':'')+'</p><div class="row"><button class="sec" id="pNo">Cancel</button><button class="pri" id="pYes">Yes, I got paid</button></div>',box=>{
     box.querySelector('#pNo').onclick=closeSheet;
     box.querySelector('#pYes').onclick=()=>{
       const ids=new Set(list.map(s=>s.id)),eids=new Set(ex.map(x=>x.id));
