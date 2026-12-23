@@ -55,6 +55,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
 #since{font-size:15px;opacity:.85}
 #pauseBtn{display:none;margin:16px auto 0;background:rgba(230,245,200,.14);color:var(--lime);border:1px solid rgba(230,245,200,.35);min-width:180px}
 #pauseBtn.on{display:block}
+#glClock{max-width:320px;margin:-6px auto 18px}#glClock input{background:rgba(230,245,200,.12);color:var(--lime);border-color:rgba(230,245,200,.4);text-align:center}#glClock input::placeholder{color:rgba(230,245,200,.6)}
 .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:20px 0}
 .stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
 .stat b{display:block;font-family:"Inter Tight",sans-serif;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -66,6 +67,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
     <div class="top"><h1>Shift clock</h1><span id="pill" class="pill">Off the clock</span></div>
     <div class="chips" id="clockJobs"></div>
     <div id="forJob"></div>
+    <div id="glClock" hidden><input id="glProj" list="glList" autocomplete="off" placeholder="Which project? e.g. CareMed reel"><datalist id="glList"></datalist></div>
     <button id="big">Clock in</button>
     <div id="elapsed">0:00:00</div>
     <div id="since">Tap to start your shift</div>
@@ -78,6 +80,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
     </div>
     <a class="setup" id="setup" href="#pay" hidden><b>Add your name and contact info</b><br><span class="muted small">It goes on the reports you send your employer.</span></a>
     <p class="muted small" id="lastShift"></p>
+    <p class="muted small" id="glStat"></p>
   </div>
 </section>
 
@@ -152,6 +155,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
 .money{position:relative}.money i{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--mute)}.money input{padding-left:30px}
 .joblist{display:grid;gap:10px;margin-bottom:12px}
+.glcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}.glcard p{margin:0 0 12px}.glcard .row{margin-top:4px}
 .job{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 12px 12px 16px;text-align:left;color:var(--ink);font-weight:400;min-height:0;width:100%}
 .job b{font-family:"Inter Tight",sans-serif;font-size:18px;overflow-wrap:anywhere}
 .job span{grid-column:1;color:var(--mute);font-size:14px}
@@ -173,11 +177,14 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
     <p class="sub muted">Add each employer and what they pay you. Hours, reports and paydays are kept separate for each job.</p>
     <div class="joblist" id="jobList"></div>
     <button class="sec" id="addJob" style="width:100%">+ Add a job</button>
+    <h2 style="font-size:24px;margin:34px 0 4px">Glock Media Studio</h2>
+    <p class="sub muted">Working for Glock Media? Sign in with your Glock Media Studio email and password, and your hours for that job go to Maham's timesheet automatically.</p>
+    <div id="glBox"></div>
     <h2 style="font-size:24px;margin:34px 0 4px">Backup</h2>
     <p class="sub muted">Your shifts are saved only on this phone. Download a backup now and then, and use it to move your data to a new phone.</p>
     <div class="row" style="margin-bottom:30px"><button class="sec" id="bkDown">Download backup</button><button class="sec" id="bkUp">Restore from backup</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="muted small" style="text-align:center;margin:0 0 24px">Shift clock · version 8</p>
+    <p class="muted small" style="text-align:center;margin:0 0 24px">Shift clock · version 9</p>
   </div>
 </section>
 
@@ -640,8 +647,8 @@ function banner(t){const b=$('#banner');b.textContent=t||'';b.style.display=t?'b
 
 /* ---------- data (saved on this device) ---------- */
 const K='shift-clock-v1';
-const S={profile:{},jobs:[],cur:null,active:null,shifts:[],expenses:[],periods:[]};
-const normA=d=>d==null?null:typeof d==='number'?{start:d,paused:0,pauseAt:null}:d.start?{jobId:d.jobId||null,start:d.start,paused:+d.paused||0,pauseAt:d.pauseAt||null}:null;
+const S={profile:{},jobs:[],cur:null,active:null,shifts:[],expenses:[],periods:[],gl:{}};
+const normA=d=>d==null?null:typeof d==='number'?{start:d,paused:0,pauseAt:null}:d.start?{jobId:d.jobId||null,start:d.start,paused:+d.paused||0,pauseAt:d.pauseAt||null,project:d.project||''}:null;
 const TYPES=['hourly','tiered','salary','project'];
 function normJob(j){return{id:j.id,name:String(j.name||'My job'),type:TYPES.includes(j.type)?j.type:'hourly',rate:+j.rate||0,rate2:+j.rate2||0,tierHours:+j.tierHours||0,tierBy:j.tierBy==='shift'?'shift':'day',amount:+j.amount||0}}
 function migrate(d){
@@ -655,10 +662,12 @@ function migrate(d){
   o.periods.forEach(p=>{if(!p.jobId){p.jobId=j0.id;p.jobName=p.jobName||j0.name}if(!p.pay)p.pay=normJob({id:'x',type:'hourly',rate:p.rate||0})});
   if(o.active&&!ids.has(o.active.jobId))o.active.jobId=j0.id;
   if(!ids.has(o.cur))o.cur=o.active?o.active.jobId:j0.id;
+  const g=d.gl&&typeof d.gl==='object'?d.gl:{};
+  o.gl={auth:g.auth&&g.auth.uid?g.auth:null,jobId:ids.has(g.jobId)?g.jobId:null,since:+g.since||0,sent:g.sent&&typeof g.sent==='object'?g.sent:{},projects:Array.isArray(g.projects)?g.projects:[],name:g.name||'',ok:!!g.ok,status:g.status||'',last:+g.last||0,lastProj:g.lastProj||''};
   return o;
 }
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(K))}catch(e){}Object.assign(S,migrate(d))}
-function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){banner('Could not save on this phone. Is private browsing on?')}}
+function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){banner('Could not save on this phone. Is private browsing on?')}if(S.gl&&S.gl.auth&&S.gl.jobId&&typeof glQueue==='function')glQueue()}
 
 /* ---------- numbers ---------- */
 const jobBy=id=>S.jobs.find(j=>j.id===id)||S.jobs[0];
@@ -758,7 +767,7 @@ function reportHTML(list,pay,editable,exps){
     const g=groups[k],h=totalH(g);
     html+='<div class="day"><header><h3>'+esc(dF(g[0].start))+'</h3><b>'+fmtH(h)+(c.perRow?' · '+money(c.day[k]):'')+'</b></header>'+
       g.map(s=>{
-        const inner='<span class="t">'+esc(tF(s.start))+' – '+esc(tF(s.end))+(s.breakMs>=60000?' <span class="d">· '+fmtH(H(s.breakMs))+' break</span>':'')+'</span><span class="d">'+fmtH(H(dur(s)))+'</span>'+(s.note?'<span class="n">'+esc(s.note)+'</span>':'<span class="n"><i>No note</i></span>');
+        const inner='<span class="t">'+esc(tF(s.start))+' – '+esc(tF(s.end))+(s.breakMs>=60000?' <span class="d">· '+fmtH(H(s.breakMs))+' break</span>':'')+'</span><span class="d">'+fmtH(H(dur(s)))+'</span>'+'<span class="n">'+(s.project?'<b>'+esc(s.project)+'</b>'+(s.note?' — ':''):'')+(s.note?esc(s.note):s.project?'':'<i>No note</i>')+'</span>';
         return editable?'<button class="shift" data-edit="'+esc(s.id)+'" aria-label="Edit shift">'+inner+'</button>':'<div class="shift">'+inner+'</div>';
       }).join('')+'</div>';
   }
@@ -774,7 +783,7 @@ function reportText(list,pay,title,employer,exps){
   for(const k of Object.keys(groups).sort()){
     const g=groups[k],gh=totalH(g);
     lines.push(dF(g[0].start)+' — '+fmtH(gh)+(c.perRow?' — '+money(c.day[k]):''));
-    for(const s of g)lines.push('   '+tF(s.start)+' – '+tF(s.end)+'  ('+fmtH(H(dur(s)))+(s.breakMs>=60000?', '+fmtH(H(s.breakMs))+' break':'')+')'+(s.note?'\n      '+s.note:''));
+    for(const s of g)lines.push('   '+tF(s.start)+' – '+tF(s.end)+'  ('+fmtH(H(dur(s)))+(s.breakMs>=60000?', '+fmtH(H(s.breakMs))+' break':'')+')'+(s.project?'\n      Project: '+s.project:'')+(s.note?'\n      '+s.note:''));
   }
   const th=totalH(list);
   lines.push('','Days worked: '+daysOf(list),'Total hours: '+th.toFixed(2));
@@ -814,6 +823,7 @@ function render(){
   const mine=shiftsOf(J.id),last=sorted(mine).pop();
   $('#lastShift').textContent=last?'Last shift at '+J.name+': '+dF(last.start)+', '+tF(last.start)+' – '+tF(last.end)+' ('+fmtH(H(dur(last)))+')':'';
   $('#setup').hidden=!!(S.profile.first||S.profile.last);
+  glRender();
   $$('.jobchips').forEach(c=>{c.innerHTML=multi?S.jobs.map(j=>chip(j.id,j.name,j.id===S.cur)).join(''):'';c.hidden=!multi});
   // hours
   $('#hSubT').textContent='Since your last payday'+(multi?'':' · '+J.name);
@@ -878,12 +888,15 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#sheet').classList.contai
 
 /* ---------- clock in / out / pause ---------- */
 $('#big').addEventListener('click',()=>{
-  if(!S.active){S.active={jobId:S.cur,start:Date.now(),paused:0,pauseAt:null};save();render();return}
+  if(!S.active){
+    let project='';
+    if(S.cur===S.gl.jobId){project=$('#glProj').value.trim();if(!project){$('#glProj').focus();$('#forJob').textContent='Type the project you’re working on, then clock in';return}S.gl.lastProj=project}
+    S.active={jobId:S.cur,start:Date.now(),paused:0,pauseAt:null,project};save();render();return}
   const a=S.active,start=a.start,end=Date.now(),breakMs=breakNow(a),J=jobBy(a.jobId);
-  openSheet('<h3>What did you do this shift?</h3><p class="muted small">'+esc(J.name)+' · '+esc(dF(start))+', '+esc(tF(start))+' – '+esc(tF(end))+' · '+fmtH(H(end-start-breakMs))+' worked'+(breakMs>=60000?' · '+fmtH(H(breakMs))+' break':'')+'</p><textarea id="note" placeholder="What you worked on"></textarea><div class="row"><button class="sec" id="cancel">Keep working</button><button class="pri" id="save">Clock out</button></div>',box=>{
+  openSheet('<h3>What did you do this shift?</h3><p class="muted small">'+esc(J.name)+' · '+esc(dF(start))+', '+esc(tF(start))+' – '+esc(tF(end))+' · '+fmtH(H(end-start-breakMs))+' worked'+(breakMs>=60000?' · '+fmtH(H(breakMs))+' break':'')+'</p>'+(a.jobId===S.gl.jobId?'<label class="field"><span>Project</span><input id="coProj" list="glList" autocomplete="off" value="'+esc(a.project||'')+'"></label>':'')+'<textarea id="note" placeholder="What you worked on"></textarea><div class="row"><button class="sec" id="cancel">Keep working</button><button class="pri" id="save">Clock out</button></div>',box=>{
     box.querySelector('#cancel').onclick=closeSheet;
     box.querySelector('#save').onclick=()=>{
-      S.shifts.push({id:uid(),jobId:a.jobId,start,end,breakMs,note:box.querySelector('#note').value.trim()});
+      S.shifts.push({id:uid(),jobId:a.jobId,start,end,breakMs,note:box.querySelector('#note').value.trim(),project:box.querySelector('#coProj')?(box.querySelector('#coProj').value.trim()||a.project||''):''});
       S.active=null;S.cur=a.jobId;save();closeSheet();render();
     };
   });
@@ -898,7 +911,8 @@ $('#pauseBtn').addEventListener('click',()=>{
 function editSheet(s){
   const isNew=!s;s=s||{id:uid(),jobId:S.cur,start:Date.now()-8*36e5,end:Date.now(),breakMs:0,note:''};
   const jobSel=S.jobs.length>1?'<label class="field"><span>Job</span><select id="eJob">'+S.jobs.map(j=>'<option value="'+esc(j.id)+'"'+(j.id===s.jobId?' selected':'')+'>'+esc(j.name)+'</option>').join('')+'</select></label>':'';
-  openSheet('<h3>'+(isNew?'Add a missed shift':'Edit shift')+'</h3>'+jobSel+'<label class="field"><span>Start</span><input id="eStart" type="datetime-local" value="'+toInput(s.start)+'"></label><label class="field"><span>End</span><input id="eEnd" type="datetime-local" value="'+toInput(s.end)+'"></label><label class="field"><span>Break (minutes)</span><input id="eBreak" type="number" inputmode="numeric" min="0" step="1" value="'+Math.round((s.breakMs||0)/60000)+'"></label><label class="field"><span>Note</span><textarea id="eNote">'+esc(s.note)+'</textarea></label><p class="small" id="eErr" style="color:#d9432c"></p><div class="row">'+(isNew?'':'<button class="bad" id="eDel">Delete shift</button>')+'<button class="sec" id="eCancel">Cancel</button><button class="pri" id="eSave">Save</button></div>',box=>{
+  openSheet('<h3>'+(isNew?'Add a missed shift':'Edit shift')+'</h3>'+jobSel+'<label class="field"><span>Start</span><input id="eStart" type="datetime-local" value="'+toInput(s.start)+'"></label><label class="field"><span>End</span><input id="eEnd" type="datetime-local" value="'+toInput(s.end)+'"></label><label class="field"><span>Break (minutes)</span><input id="eBreak" type="number" inputmode="numeric" min="0" step="1" value="'+Math.round((s.breakMs||0)/60000)+'"></label>'+(S.gl.jobId?'<label class="field" id="eProjF"><span>Glock project</span><input id="eProj" list="glList" autocomplete="off" value="'+esc(s.project||'')+'"></label>':'')+'<label class="field"><span>Note</span><textarea id="eNote">'+esc(s.note)+'</textarea></label><p class="small" id="eErr" style="color:#d9432c"></p><div class="row">'+(isNew?'':'<button class="bad" id="eDel">Delete shift</button>')+'<button class="sec" id="eCancel">Cancel</button><button class="pri" id="eSave">Save</button></div>',box=>{
+    const pf=box.querySelector('#eProjF'),js=box.querySelector('#eJob'),sp=()=>{if(pf)pf.hidden=(js?js.value:s.jobId)!==S.gl.jobId};if(js)js.onchange=sp;sp();
     box.querySelector('#eCancel').onclick=closeSheet;
     const del=box.querySelector('#eDel');
     if(del)del.onclick=()=>{
@@ -912,7 +926,7 @@ function editSheet(s){
       if(!a||!b||b<=a){err.textContent='End time has to be after the start time.';return}
       if(b-a-bk<=0){err.textContent='The break is longer than the shift.';return}
       const jobId=box.querySelector('#eJob')?box.querySelector('#eJob').value:s.jobId;
-      S.shifts=S.shifts.filter(x=>x.id!==s.id).concat([{id:s.id,jobId,start:a,end:b,breakMs:bk,note:box.querySelector('#eNote').value.trim()}]);
+      S.shifts=S.shifts.filter(x=>x.id!==s.id).concat([{id:s.id,jobId,start:a,end:b,breakMs:bk,note:box.querySelector('#eNote').value.trim(),project:jobId===S.gl.jobId&&box.querySelector('#eProj')?box.querySelector('#eProj').value.trim():(s.project||'')}]);
       save();closeSheet();render();
     };
   });
@@ -928,6 +942,7 @@ function expSheet(x){
     '<p class="muted small" id="xHint" style="margin:-6px 0 14px"></p>'+
     '<label class="field" id="xCustomF"><span>Name of the expense</span><input id="xCustom" value="'+esc(custom)+'" placeholder="e.g. Equipment rental"></label>'+
     '<label class="field"><span id="xDescL">Details (optional)</span><input id="xDesc" value="'+esc(x.desc)+'"></label>'+
+    (S.gl.jobId?'<label class="field" id="xProjF"><span>Glock project (optional)</span><input id="xProj" list="glList" autocomplete="off" value="'+esc(x.project||'')+'"></label>':'')+
     '<div class="two"><label class="field"><span>Date</span><input id="xDate" type="date" value="'+dayKey(x.date)+'"></label>'+moneyField('xAmt','Amount',x.amount)+'</div>'+
     '<p class="small" id="xErr" style="color:#d9432c"></p><div class="row">'+(isNew?'':'<button class="bad" id="xDel">Delete</button>')+'<button class="sec" id="xCancel">Cancel</button><button class="pri" id="xSave">Save</button></div>',box=>{
     const q=s=>box.querySelector(s);
@@ -935,8 +950,9 @@ function expSheet(x){
       q('#xCustomF').hidden=k!=='Other';
       q('#xDescL').textContent=p?'What was the project?':'Details (optional)';
       q('#xDesc').placeholder=p?'e.g. Instagram reel':'e.g. Home to clinic and back';
+      const xj=q('#xJob')?q('#xJob').value:x.jobId;if(q('#xProjF'))q('#xProjF').hidden=p||xj!==S.gl.jobId;if(p&&xj===S.gl.jobId)q('#xDesc').setAttribute('list','glList');else q('#xDesc').removeAttribute('list');
       q('#xHint').textContent=p?'A set amount for one piece of work, like a reel. It’s added to your pay.':'Something you paid for that your employer pays you back for.'};
-    q('#xKind').onchange=upd;upd();
+    q('#xKind').onchange=upd;if(q('#xJob'))q('#xJob').onchange=upd;upd();
     q('#xCancel').onclick=closeSheet;
     const del=q('#xDel');
     if(del)del.onclick=()=>{if(del.dataset.sure){S.expenses=S.expenses.filter(e=>e.id!==x.id);save();closeSheet();render()}else{del.dataset.sure=1;del.textContent='Tap again to delete'}};
@@ -948,7 +964,7 @@ function expSheet(x){
       if(!amt){err.textContent='Enter the amount.';return}
       if(!dv){err.textContent='Pick a date.';return}
       const [Y,Mo,D]=dv.split('-').map(Number),date=new Date(Y,Mo-1,D,12).getTime();
-      const o={id:x.id,jobId:q('#xJob')?q('#xJob').value:x.jobId,date,cat:p?'pay':'expense',kind:p?PROJ:(k==='Other'?cu:k),desc,amount:amt};
+      const o={id:x.id,jobId:q('#xJob')?q('#xJob').value:x.jobId,date,cat:p?'pay':'expense',kind:p?PROJ:(k==='Other'?cu:k),desc,amount:amt,project:q('#xProj')&&!p?q('#xProj').value.trim():''};
       S.expenses=S.expenses.filter(e=>e.id!==x.id).concat([o]);save();closeSheet();render();
     };
   });
@@ -977,7 +993,7 @@ function jobSheet(j){
     q('#jCancel').onclick=closeSheet;
     const del=q('#jDel');
     if(del)del.onclick=()=>{
-      if(del.dataset.sure){S.jobs=S.jobs.filter(x=>x.id!==j.id);if(S.cur===j.id)S.cur=S.jobs[0].id;save();closeSheet();render()}
+      if(del.dataset.sure){if(S.gl.jobId===j.id)S.gl.jobId=null;S.jobs=S.jobs.filter(x=>x.id!==j.id);if(S.cur===j.id)S.cur=S.jobs[0].id;save();closeSheet();render()}
       else{del.dataset.sure=1;del.textContent='Tap again to delete'}
     };
     q('#jSave').onclick=()=>{
@@ -1046,7 +1062,7 @@ function exportPdf(list,pay,title,sub,employer,fname,btn,exps){
       const g=groups[k];zebra=!zebra;
       g.forEach((s,j)=>{
         doc.setFontSize(9.5);
-        const note=doc.splitTextToSize(plain(s.note||'-'),cols[NI][1]-pad*2);
+        const note=doc.splitTextToSize(plain((s.project?s.project+(s.note?' - ':''):'')+(s.note||(s.project?'':'-'))),cols[NI][1]-pad*2);
         const rh=Math.max(1,note.length)*11.5+11;
         const top=y;need(rh+(g.length>1&&j===g.length-1?18:0));
         if(zebra){doc.setFillColor(243,247,245);doc.rect(M,y,R-M,rh,'F')}
@@ -1134,7 +1150,7 @@ $('#hist').addEventListener('click',e=>{
   const items=(p.expenses||[]).length;
   openSheet('<h3>Delete this report?</h3><p>'+esc(p.jobName)+' · paid '+esc(dFy(p.paidAt))+'<br>'+(p.shifts||[]).length+' shift'+((p.shifts||[]).length===1?'':'s')+(items?' · '+items+' projects/expenses':'')+' · '+(+p.hours||0).toFixed(2)+' hours</p><p class="muted small">This permanently removes the report and everything in it from this phone. It can’t be undone. If you might need it later, export the PDF or download a backup first.</p><div class="row"><button class="sec" id="dNo">Keep it</button><button class="bad" id="dYes">Delete report</button></div>',box=>{
     box.querySelector('#dNo').onclick=closeSheet;
-    box.querySelector('#dYes').onclick=()=>{S.periods=S.periods.filter(x=>x.id!==p.id);save();closeSheet();render()};
+    box.querySelector('#dYes').onclick=()=>{(p.shifts||[]).concat(p.expenses||[]).forEach(v=>delete S.gl.sent['sc_'+v.id]);S.periods=S.periods.filter(x=>x.id!==p.id);save();closeSheet();render()};
   });
 });
 $('#hist').addEventListener('click',e=>{
@@ -1175,7 +1191,7 @@ $('#meForm').addEventListener('submit',e=>{
 
 /* ---------- backup ---------- */
 $('#bkDown').addEventListener('click',e=>{
-  const data=JSON.stringify({app:'shift-clock',version:3,savedAt:Date.now(),...S},null,1);
+  const data=JSON.stringify({app:'shift-clock',version:4,savedAt:Date.now(),...S,gl:{...S.gl,auth:null}},null,1);
   const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download='shift-clock-backup-'+dayKey(Date.now())+'.json';document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),4000);
@@ -1188,8 +1204,131 @@ $('#bkFile').addEventListener('change',async e=>{
   if(!o||o.app!=='shift-clock'||!Array.isArray(o.shifts)||!Array.isArray(o.periods)){banner('That file isn’t a Shift clock backup.');return}
   openSheet('<h3>Restore this backup?</h3><p>'+o.shifts.length+' unpaid shifts, '+((o.expenses||[]).length)+' expenses and '+o.periods.length+' past reports, saved '+esc(dFy(o.savedAt||Date.now()))+'.</p><p class="muted small">This replaces everything currently in the app on this phone.</p><div class="row"><button class="sec" id="rNo">Cancel</button><button class="pri" id="rYes">Restore</button></div>',box=>{
     box.querySelector('#rNo').onclick=closeSheet;
-    box.querySelector('#rYes').onclick=()=>{closeSheet();meDirty=false;Object.assign(S,migrate(o));histFilter='all';save();banner('');render()};
+    box.querySelector('#rYes').onclick=()=>{closeSheet();meDirty=false;const keep=S.gl.auth;Object.assign(S,migrate(o));S.gl.auth=keep;histFilter='all';save();banner('');render()};
   });
+});
+
+/* ---------- Glock Media Studio connection ---------- */
+const GL={key:"AIzaSyCVq-qA0chf-wlp_ETrXiUlqByPS4nRbu0",db:"https://glock-media-e3e5e-default-rtdb.firebaseio.com"};
+let glBusy=false,glT=0,glKey='';
+const glQueue=()=>{clearTimeout(glT);glT=setTimeout(glSync,1200)};
+function glAuthSet(d,email){S.gl.auth={uid:d.localId||d.user_id,tok:d.idToken||d.id_token,ref:d.refreshToken||d.refresh_token,exp:Date.now()+((+(d.expiresIn||d.expires_in)||3600)-60)*1000,email:email||''}}
+async function glTok(){
+  const a=S.gl.auth;if(!a)return null;
+  if(Date.now()>a.exp){
+    const r=await fetch("https://securetoken.googleapis.com/v1/token?key="+GL.key,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(a.ref)});
+    const d=await r.json();if(d.error){S.gl.auth=null;S.gl.sent={};S.gl.status='';throw new Error('auth')}
+    glAuthSet(d,a.email);
+  }
+  return S.gl.auth.tok;
+}
+async function glApi(path,m,b){const tk=await glTok();if(!tk)throw new Error('auth');const r=await fetch(GL.db+"/app/"+path+".json?auth="+tk,{method:m||"GET",body:b});if(r.status===401||r.status===403)throw new Error('denied');if(!r.ok)throw new Error('http');return r.json()}
+const glMsg=e=>{const m=String(e&&e.message||e);return /INVALID|NOT_FOUND|PASSWORD/.test(m)?'Email or password is wrong.':/TOO_MANY/.test(m)?'Too many tries. Wait a few minutes and try again.':/referer|API_KEY|PERMISSION/i.test(m)?'Glock Media Studio is blocking sign-ins from this app. Ask Maham to allow this website in her Firebase settings.':/Failed to fetch|NetworkError|Load failed/i.test(m)?'No internet connection. Try again when you’re online.':m};
+const glHash=e=>JSON.stringify([e.d,e.pn,e.h,e.pay,e.t]);
+function glLocal(){
+  const g=S.gl,J=S.jobs.find(j=>j.id===g.jobId);if(!J)return[];
+  const out=[],uidv=g.auth.uid;
+  const add=(shifts,items,pay)=>{
+    const c=calcPay(pay,shifts);
+    for(const s of shifts)out.push({src:s,kind:'s',e:{id:'sc_'+s.id,u:uidv,src:'shift-clock',d:dayKey(s.start),pn:s.project||'Other',h:+H(dur(s)).toFixed(2),pay:+((c.perRow?c.shift[s.id]:0)||0).toFixed(2),t:[plainT(tF(s.start))+' - '+plainT(tF(s.end)),s.note].filter(Boolean).join(' · ')}});
+    for(const x of items)out.push({src:x,kind:'x',e:{id:'sc_'+x.id,u:uidv,src:'shift-clock',d:dayKey(x.date),pn:(isProj(x)?x.desc:x.project)||'Other',h:0,pay:+(+x.amount||0).toFixed(2),t:isProj(x)?'Project fee':'Expense - '+x.kind+(x.desc?': '+x.desc:'')}});
+  };
+  add(shiftsOf(J.id),expOf(J.id),J);
+  for(const p of S.periods)if(p.jobId===J.id&&p.paidAt>=g.since)add(p.shifts||[],p.expenses||[],p.pay);
+  return out;
+}
+const plainT=s=>String(s).replace(/\u202f|\u00a0/g,' ');
+async function glSync(){
+  const g=S.gl;if(glBusy||!g.auth)return;glBusy=true;
+  try{
+    const uidv=g.auth.uid,me=await glApi('users/'+uidv);
+    g.name=me&&me.n||'';g.ok=!!(me&&me.ok);
+    if(!g.ok){g.status='pending';return}
+    const raw=await glApi('ts/'+uidv),list=(Array.isArray(raw)?raw:Object.values(raw||{})).filter(Boolean);
+    const names=new Set(list.map(e=>e.pn).filter(Boolean));
+    for(const p of ['pj/open','pj/u/'+uidv]){try{const v=await glApi(p);(Array.isArray(v)?v:Object.values(v||{})).forEach(x=>x&&x.t&&names.add(String(x.t)))}catch(e){}}
+    g.projects=[...names].filter(n=>n!=='Other').sort((a,b)=>a.localeCompare(b));
+    if(!g.jobId){g.status='nojob';return}
+    const byId=new Map(list.map(e=>[e.id,e])),seen=new Set();let changed=false;
+    for(const o of glLocal()){
+      const e=o.e,r=byId.get(e.id),s=g.sent[e.id];seen.add(e.id);
+      if(r&&s&&r.pn&&r.pn!==s.pn&&e.pn===s.pn){
+        // Maham renamed or merged this project in Studio: use her name here too
+        if(o.kind==='s')o.src.project=r.pn;else if(isProj(o.src))o.src.desc=r.pn;else o.src.project=r.pn;
+        e.pn=r.pn;
+      }
+      const h=glHash(e);
+      if(!s||s.h!==h){
+        const n={...(r||{}),...e,pd:r?(r.pd||0):0};
+        const i=r?list.indexOf(r):-1;if(i>=0)list[i]=n;else list.push(n);
+        changed=true;
+      }
+      g.sent[e.id]={pn:e.pn,h};
+    }
+    for(const id of Object.keys(g.sent))if(!seen.has(id)){const r=byId.get(id);if(r){list.splice(list.indexOf(r),1);changed=true}delete g.sent[id]}
+    if(changed)await glApi('ts/'+uidv,'PUT',JSON.stringify(list));
+    g.status='ok';g.last=Date.now();
+  }catch(e){g.status=e.message==='auth'?'':e.message==='denied'?'denied':'off'}
+  finally{glBusy=false;try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}render()}
+}
+setInterval(()=>{if(S.gl.auth&&(S.gl.status!=='ok'||Date.now()-S.gl.last>120000))glSync()},30000);
+addEventListener('online',()=>{if(S.gl.auth)glSync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.gl.auth)glSync()});
+function glStatusText(){
+  const g=S.gl;if(!g.auth)return '';
+  if(g.status==='pending')return 'Waiting for Maham to approve your Glock Media Studio account.';
+  if(g.status==='denied')return 'Glock Media Studio didn’t accept the hours. Ask Maham to check your access.';
+  if(g.status==='nojob')return 'Choose which job sends hours to Glock Media Studio.';
+  if(g.status==='off')return 'Can’t reach Glock Media Studio right now. Your hours are saved and will send when you’re online.';
+  if(g.status==='ok')return 'Up to date with Glock Media Studio'+(g.last?' · '+tF(g.last):'');
+  return 'Connecting to Glock Media Studio…';
+}
+function glRender(){
+  const g=S.gl,J=g.jobId&&S.jobs.find(j=>j.id===g.jobId);
+  // project box on the clock screen
+  const show=!S.active&&!!J&&S.cur===g.jobId,box=$('#glClock'),inp=$('#glProj');
+  box.hidden=!show;
+  if(show&&!inp.value&&document.activeElement!==inp)inp.value=g.lastProj||'';
+  const local=[...new Set(S.shifts.concat(...S.periods.map(p=>p.shifts||[])).map(s=>s.project).filter(Boolean))];
+  $('#glList').innerHTML=[...new Set(g.projects.concat(local))].sort((a,b)=>a.localeCompare(b)).map(n=>'<option value="'+esc(n)+'">').join('');
+  if(S.active&&S.active.jobId===g.jobId&&S.active.project)$('#forJob').textContent='Working for '+jobBy(S.active.jobId).name+' · '+S.active.project;
+  $('#glStat').textContent=J&&S.cur===g.jobId?(g.auth?glStatusText():'Sign in under Me → Glock Media Studio to send these hours to Maham.'):'';
+  // Me tab card
+  const key=JSON.stringify([!!g.auth,g.auth&&g.auth.email,g.name,g.jobId,S.jobs.map(j=>[j.id,j.name])]);
+  if(key!==glKey){
+    glKey=key;
+    $('#glBox').innerHTML=!g.auth?
+      '<div class="glcard"><label class="field"><span>Email</span><input id="glEmail" type="email" inputmode="email" autocomplete="username"></label><label class="field"><span>Password</span><input id="glPw" type="password" autocomplete="current-password"></label><p class="small" id="glMsg" style="color:#d9432c;margin:0 0 10px"></p><div class="row"><button class="pri" id="glIn">Sign in</button><button class="sec" id="glForgot">Forgot password</button></div><p class="muted small" style="margin:12px 0 0">No account yet? Create one in the Glock Media Studio app first, and Maham will approve it.</p></div>'
+      :'<div class="glcard"><p><b>Signed in as '+esc(g.name||g.auth.email)+'</b><br><span class="muted small">'+esc(g.auth.email)+'</span></p><label class="field"><span>Send hours from this job</span><select id="glJob"><option value="">Choose a job…</option>'+S.jobs.map(j=>'<option value="'+esc(j.id)+'"'+(j.id===g.jobId?' selected':'')+'>'+esc(j.name)+'</option>').join('')+'</select></label><p class="muted small" id="glStat2"></p><div class="row"><button class="sec" id="glNow">Send now</button><button class="sec" id="glOut">Sign out</button></div><p class="muted small" style="margin:12px 0 0">Only this job is sent. Your other jobs stay private on this phone.</p></div>';
+  }
+  const s2=$('#glStat2');if(s2)s2.textContent=glStatusText();
+}
+$('#glBox').addEventListener('click',async e=>{
+  const id=e.target.id,m=$('#glMsg');
+  if(id==='glIn'){
+    const em=$('#glEmail').value.trim(),pw=$('#glPw').value;
+    if(!em||!pw){m.textContent='Enter your email and password.';return}
+    e.target.disabled=true;e.target.textContent='Signing in…';
+    try{
+      const r=await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+GL.key,{method:"POST",body:JSON.stringify({email:em,password:pw,returnSecureToken:true})});
+      const d=await r.json();if(d.error)throw new Error(d.error.message);
+      glAuthSet(d,em);S.gl.sent={};S.gl.status='';
+      if(!S.gl.jobId){const guess=S.jobs.find(j=>/glock/i.test(j.name));if(guess){S.gl.jobId=guess.id;S.gl.since=Date.now()}}
+      save();render();glSync();
+    }catch(x){m.textContent=glMsg(x);e.target.disabled=false;e.target.textContent='Sign in'}
+  }
+  if(id==='glForgot'){
+    const em=$('#glEmail').value.trim();if(!/@/.test(em)){m.textContent='Type your email above first, then tap Forgot password.';return}
+    try{await fetch("https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key="+GL.key,{method:"POST",body:JSON.stringify({requestType:"PASSWORD_RESET",email:em})})}catch(x){}
+    m.style.color='';m.textContent='If that email has an account, a reset link is on its way. Check your inbox and spam.';
+  }
+  if(id==='glNow'){S.gl.status='';render();glSync()}
+  if(id==='glOut'){S.gl.auth=null;S.gl.sent={};S.gl.status='';S.gl.name='';save();render()}
+});
+$('#glBox').addEventListener('change',e=>{
+  if(e.target.id!=='glJob')return;
+  const v=e.target.value||null;if(v!==S.gl.jobId){S.gl.jobId=v;S.gl.since=Date.now();S.gl.sent={}}
+  if(v)S.cur=v;save();render();glSync();
 });
 
 /* ---------- tabs ---------- */
@@ -1198,7 +1337,7 @@ function route(){const t=TABS.includes(location.hash.slice(1))?location.hash.sli
 addEventListener('hashchange',route);route();
 
 /* ---------- start ---------- */
-load();save();render();
+load();save();render();if(S.gl.auth)glSync();
 addEventListener('storage',e=>{if(e.key===K){load();render()}});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
