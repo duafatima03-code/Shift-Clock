@@ -126,6 +126,11 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
 .shift .n{grid-column:1/-1;color:var(--mute);font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere}
 .total{display:flex;justify-content:space-between;gap:10px;border-top:2px solid var(--ink);padding:14px 0;font-weight:600;font-variant-numeric:tabular-nums}
 .empty{background:var(--card);border-radius:16px;padding:22px;text-align:center;color:var(--mute)}
+.seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px;margin:8px 0 14px}.seg button{flex:1;background:none;color:var(--mute);min-height:40px;border-radius:10px}.seg button.on{background:var(--g);color:var(--lime)}
+.rsum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 18px}
+.rjob{font-size:24px;margin:26px 0 2px}
+.ptag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute);margin-left:6px}
+.ptag.open{border-color:var(--coral);color:var(--coral)}
 .exph{font-size:20px;margin:22px 0 6px;padding-top:16px;border-top:1px solid var(--line)}
 .owed{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--g);color:var(--lime);border-radius:16px;padding:14px 18px;margin:4px 0 12px}
 .owed small{display:block;font-size:13px;opacity:.85;font-weight:400}
@@ -135,6 +140,8 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
 <section id="report" class="tab page">
   <div class="wrap">
     <h2>Report</h2>
+    <div class="seg" id="rMode"><button data-rm="now" class="on">Not paid yet</button><button data-rm="range">Choose dates</button></div>
+    <div id="rNow">
     <p class="sub muted" id="rSub">Days you worked this pay period</p>
     <div class="chips jobchips"></div>
     <div id="rBody"></div>
@@ -144,6 +151,15 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
       <button class="sec" id="copyRep">Copy report</button>
       <button class="sec" id="pdfRep">Export PDF</button>
       <button class="pri" data-paid>I got paid</button>
+    </div>
+    </div>
+    <div id="rRange" hidden>
+      <p class="sub muted">See any dates, paid or not, all in one report.</p>
+      <div class="chips" id="rPresets"><button data-pre="week">This week</button><button data-pre="lastweek">Last week</button><button data-pre="month">This month</button><button data-pre="lastmonth">Last month</button><button data-pre="year">This year</button></div>
+      <div class="two"><label class="field"><span>From</span><input id="rFrom" type="date"></label><label class="field"><span>To</span><input id="rTo" type="date"></label></div>
+      <label class="field" id="rJobF"><span>Job</span><select id="rJob"></select></label>
+      <div id="rOut"></div>
+      <div class="row actions"><button class="sec" id="rCopy">Copy report</button><button class="pri" id="rPdf">Export PDF</button></div>
     </div>
   </div>
 </section>
@@ -184,7 +200,7 @@ input,textarea,select{font:inherit;font-size:16px;width:100%;padding:12px 14px;b
     <p class="sub muted">Your shifts are saved only on this phone. Download a backup now and then, and use it to move your data to a new phone.</p>
     <div class="row" style="margin-bottom:30px"><button class="sec" id="bkDown">Download backup</button><button class="sec" id="bkUp">Restore from backup</button></div>
     <input type="file" id="bkFile" accept="application/json,.json" hidden>
-    <p class="muted small" style="text-align:center;margin:0 0 24px">Shift clock · version 9</p>
+    <p class="muted small" style="text-align:center;margin:0 0 24px">Shift clock · version 10</p>
   </div>
 </section>
 
@@ -663,7 +679,7 @@ function migrate(d){
   if(o.active&&!ids.has(o.active.jobId))o.active.jobId=j0.id;
   if(!ids.has(o.cur))o.cur=o.active?o.active.jobId:j0.id;
   const g=d.gl&&typeof d.gl==='object'?d.gl:{};
-  o.gl={auth:g.auth&&g.auth.uid?g.auth:null,jobId:ids.has(g.jobId)?g.jobId:null,since:+g.since||0,sent:g.sent&&typeof g.sent==='object'?g.sent:{},projects:Array.isArray(g.projects)?g.projects:[],name:g.name||'',ok:!!g.ok,status:g.status||'',last:+g.last||0,lastProj:g.lastProj||''};
+  o.gl={auth:g.auth&&g.auth.uid?g.auth:null,jobId:ids.has(g.jobId)?g.jobId:null,since:+g.since||0,sent:g.sent&&typeof g.sent==='object'?g.sent:{},projects:Array.isArray(g.projects)?g.projects:[],name:g.name||'',ok:!!g.ok,status:g.status||'',last:+g.last||0,lastProj:g.lastProj||'',payq:Array.isArray(g.payq)?g.payq:[]};
   return o;
 }
 function load(){let d=null;try{d=JSON.parse(localStorage.getItem(K))}catch(e){}Object.assign(S,migrate(d))}
@@ -824,6 +840,7 @@ function render(){
   $('#lastShift').textContent=last?'Last shift at '+J.name+': '+dF(last.start)+', '+tF(last.start)+' – '+tF(last.end)+' ('+fmtH(H(dur(last)))+')':'';
   $('#setup').hidden=!!(S.profile.first||S.profile.last);
   glRender();
+  if(rMode==='range'&&!$('#rRange').hidden)rangeRender();
   $$('.jobchips').forEach(c=>{c.innerHTML=multi?S.jobs.map(j=>chip(j.id,j.name,j.id===S.cur)).join(''):'';c.hidden=!multi});
   // hours
   $('#hSubT').textContent='Since your last payday'+(multi?'':' · '+J.name);
@@ -1023,12 +1040,12 @@ $('#copyRep').addEventListener('click',e=>{const J=cur();copyText(reportText(shi
 
 /* ---------- PDF export ---------- */
 const plain=t=>String(t||'').replace(/[–—]/g,'-').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/\u202f|\u00a0/g,' ');
-function exportPdf(list,pay,title,sub,employer,fname,btn,exps){
+function exportPdf(list,pay,title,sub,employer,fname,btn,exps,cOver){
   exps=exps||[];
   try{
     const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'}),W=612,M=50,R=W-M;let y=0;
     const P=S.profile,nm=fullName(),contact=[P.email,P.phone].filter(Boolean).map(plain);
-    const c=calcPay(pay,list);
+    const c=cOver||calcPay(pay,list);
     const hh=nm||contact.length||employer?132:96;
     doc.setFillColor(0,70,60);doc.rect(0,0,W,hh,'F');
     doc.setTextColor(230,245,200);doc.setFont('helvetica','bold');doc.setFontSize(22);doc.text(plain(title),M,50);
@@ -1062,7 +1079,7 @@ function exportPdf(list,pay,title,sub,employer,fname,btn,exps){
       const g=groups[k];zebra=!zebra;
       g.forEach((s,j)=>{
         doc.setFontSize(9.5);
-        const note=doc.splitTextToSize(plain((s.project?s.project+(s.note?' - ':''):'')+(s.note||(s.project?'':'-'))),cols[NI][1]-pad*2);
+        const note=doc.splitTextToSize(plain((cOver&&cOver.paidAt?(cOver.paidAt[s.id]?'Paid':'Not paid')+(s.project||s.note?' · ':''):'')+(s.project?s.project+(s.note?' - ':''):'')+(s.note||(s.project||(cOver&&cOver.paidAt)?'':'-'))),cols[NI][1]-pad*2);
         const rh=Math.max(1,note.length)*11.5+11;
         const top=y;need(rh+(g.length>1&&j===g.length-1?18:0));
         if(zebra){doc.setFillColor(243,247,245);doc.rect(M,y,R-M,rh,'F')}
@@ -1160,6 +1177,73 @@ $('#hist').addEventListener('click',e=>{
   else exportPdf(p.shifts||[],p.pay,'Work report','Paid '+dFy(p.paidAt)+'  |  '+(p.from?dF(p.from):'')+' - '+(p.to?dF(p.to):''),p.jobName,fileBase(p.jobName)+'paid-'+dayKey(p.paidAt)+'.pdf',f,p.expenses||[]);
 });
 
+/* ---------- reports for chosen dates ---------- */
+let rMode='now',rJobSel=null;
+const dStart=v=>{const [y,m,d]=v.split('-').map(Number);return new Date(y,m-1,d).getTime()};
+const dEnd=v=>dStart(v)+864e5-1;
+function rangeFor(J,from,to){
+  const inR=ts=>ts>=from&&ts<=to,sh=[],ex=[],pay={},paidAt={};
+  const cu=calcPay(J,shiftsOf(J.id));
+  for(const s of shiftsOf(J.id))if(inR(s.start)){sh.push(s);pay[s.id]=cu.perRow?cu.shift[s.id]:0}
+  for(const x of expOf(J.id))if(inR(x.date))ex.push(x);
+  for(const p of S.periods){if(p.jobId!==J.id)continue;
+    const c=calcPay(p.pay,p.shifts||[]);
+    for(const s of p.shifts||[])if(inR(s.start)){sh.push(s);pay[s.id]=c.perRow?c.shift[s.id]:0;paidAt[s.id]=p.paidAt}
+    for(const x of p.expenses||[])if(inR(x.date)){ex.push(x);paidAt[x.id]=p.paidAt}}
+  const perRow=J.type==='hourly'||J.type==='tiered'||sh.some(s=>pay[s.id]>0);
+  const day={};for(const s of sh){const k=dayKey(s.start);day[k]=(day[k]||0)+(pay[s.id]||0)}
+  const total=sh.reduce((t,s)=>t+(pay[s.id]||0),0);
+  return {J,sh:sorted(sh),ex:sortE(ex),c:{total,shift:pay,day,perRow,has:perRow&&total>0,paidAt}};
+}
+function rangeJobHTML(R,showName){
+  const {J,sh,ex,c}=R;if(!sh.length&&!ex.length)return '';
+  const groups={};for(const s of sh)(groups[dayKey(s.start)]=groups[dayKey(s.start)]||[]).push(s);
+  const th=totalH(sh),et=expTotal(ex),open=sh.filter(s=>!c.paidAt[s.id]).length+ex.filter(x=>!c.paidAt[x.id]).length;
+  let h=showName?'<h3 class="rjob">'+esc(J.name)+'</h3>':'';
+  h+='<p class="muted small" style="margin:0 0 6px">'+daysOf(sh)+' day'+(daysOf(sh)===1?'':'s')+' · '+th.toFixed(2)+' h'+(c.has?' · '+money(c.total)+' pay':'')+(ex.length?' · '+money(et)+' projects & expenses':'')+(open?' · <span style="color:var(--coral)">'+open+' not paid yet</span>':' · all paid')+'</p>';
+  for(const k of Object.keys(groups).sort()){
+    const g=groups[k];
+    h+='<div class="day"><header><h3>'+esc(dF(g[0].start))+'</h3><b>'+fmtH(totalH(g))+(c.perRow?' · '+money(c.day[k]):'')+'</b></header>'+g.map(s=>'<div class="shift"><span class="t">'+esc(tF(s.start))+' – '+esc(tF(s.end))+(s.breakMs>=60000?' <span class="d">· '+fmtH(H(s.breakMs))+' break</span>':'')+(c.paidAt[s.id]?'<span class="ptag">Paid '+esc(dF(c.paidAt[s.id]).replace(/^\w+, /,''))+'</span>':'<span class="ptag open">Not paid</span>')+'</span><span class="d">'+fmtH(H(dur(s)))+(c.perRow?' · '+money(c.shift[s.id]):'')+'</span><span class="n">'+(s.project?'<b>'+esc(s.project)+'</b>'+(s.note?' — ':''):'')+(s.note?esc(s.note):'')+'</span></div>').join('')+'</div>';
+  }
+  if(sh.length)h+='<div class="total"><span>'+fmtH(th)+' ('+th.toFixed(2)+' h)</span><span>'+(c.has?money(c.total):'')+'</span></div>';
+  if(!c.perRow&&sh.length)h+='<p class="muted small" style="margin:0 0 8px">'+esc(payLabel(J))+'. Pay for this job isn’t split by date.</p>';
+  h+=expHTML(ex,false,c.total,c.has).replace('<span>Total owed<small>','<span>Total for these dates<small>');
+  return h;
+}
+function rangeRender(){
+  const f=$('#rFrom').value,tv=$('#rTo').value,out=$('#rOut');
+  $('#rJobF').hidden=S.jobs.length<2;
+  const sel=$('#rJob');const want=S.jobs.length>1?[['all','All jobs']].concat(S.jobs.map(j=>[j.id,j.name])):S.jobs.map(j=>[j.id,j.name]);
+  const cur=rJobSel||(S.jobs.length>1?'all':S.jobs[0].id);
+  sel.innerHTML=want.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(l)+'</option>').join('');
+  if(!f||!tv){out.innerHTML='<div class="empty">Pick a start and end date, or tap a quick option above.</div>';$('#rPdf').disabled=$('#rCopy').disabled=true;return}
+  let a=dStart(f),b=dEnd(tv);if(b<a){const x=a;a=dStart(tv);b=dEnd(f)}
+  const jobs=cur==='all'?S.jobs:[jobBy(cur)],Rs=jobs.map(J=>rangeFor(J,a,b)).filter(R=>R.sh.length||R.ex.length);
+  $('#rPdf').disabled=$('#rCopy').disabled=!Rs.length;
+  $('#rPdf').textContent=Rs.length>1?'Export PDFs ('+Rs.length+', one per job)':'Export PDF';
+  if(!Rs.length){out.innerHTML='<div class="empty">Nothing logged between '+esc(dFy(a))+' and '+esc(dFy(b))+'.</div>';return}
+  const H_=Rs.reduce((s,R)=>s+totalH(R.sh),0),P_=Rs.reduce((s,R)=>s+R.c.total,0),E_=Rs.reduce((s,R)=>s+expTotal(R.ex),0),D_=new Set(Rs.flatMap(R=>R.sh.map(s=>dayKey(s.start)))).size;
+  out.innerHTML='<p class="muted small" style="margin:0 0 8px">'+esc(dFy(a))+' – '+esc(dFy(b))+'</p><div class="rsum"><div class="stat"><b>'+D_+'</b><span>Days worked</span></div><div class="stat"><b>'+H_.toFixed(2)+'</b><span>Hours</span></div><div class="stat"><b>'+money(P_)+'</b><span>Pay for hours</span></div><div class="stat"><b>'+money(P_+E_)+'</b><span>With projects & expenses</span></div></div>'+Rs.map(R=>rangeJobHTML(R,Rs.length>1||cur==='all')).join('');
+  out._R=Rs;out._a=a;out._b=b;
+}
+$('#rMode').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;rMode=b.dataset.rm;$$('#rMode button').forEach(x=>x.classList.toggle('on',x===b));$('#rNow').hidden=rMode!=='now';$('#rRange').hidden=rMode!=='range';if(rMode==='range'){if(!$('#rFrom').value){const d=new Date();$('#rFrom').value=dayKey(new Date(d.getFullYear(),d.getMonth(),1).getTime());$('#rTo').value=dayKey(d.getTime())}rangeRender()}});
+$('#rPresets').addEventListener('click',e=>{const b=e.target.closest('[data-pre]');if(!b)return;const d=new Date(),Y=d.getFullYear(),M=d.getMonth(),mon=new Date(Y,M,d.getDate()-((d.getDay()+6)%7));let a,z;
+  if(b.dataset.pre==='week'){a=mon;z=new Date(mon.getTime()+6*864e5)}
+  if(b.dataset.pre==='lastweek'){a=new Date(mon.getTime()-7*864e5);z=new Date(mon.getTime()-864e5)}
+  if(b.dataset.pre==='month'){a=new Date(Y,M,1);z=new Date(Y,M+1,0)}
+  if(b.dataset.pre==='lastmonth'){a=new Date(Y,M-1,1);z=new Date(Y,M,0)}
+  if(b.dataset.pre==='year'){a=new Date(Y,0,1);z=new Date(Y,11,31)}
+  $('#rFrom').value=dayKey(a.getTime());$('#rTo').value=dayKey(z.getTime());rangeRender()});
+['rFrom','rTo'].forEach(i=>$('#'+i).addEventListener('change',rangeRender));
+$('#rJob').addEventListener('change',e=>{rJobSel=e.target.value;rangeRender()});
+$('#rCopy').addEventListener('click',e=>{const o=$('#rOut');if(!o._R)return;
+  const txt=o._R.map(R=>{let s=reportText(R.sh,R.J,'Work report – '+dFy(o._a)+' to '+dFy(o._b),R.J.name,R.ex);
+    if(R.c.perRow){const L=s.split('\n');const i=L.findIndex(l=>l.startsWith('Total pay: '));if(i>=0)L[i]='Total pay: '+money(R.c.total)}
+    const open=R.sh.filter(x=>!R.c.paidAt[x.id]).length;return s+'\n'+(open?open+' shift'+(open===1?'':'s')+' not paid yet':'All shifts in these dates are paid');}).join('\n\n------------------------------\n\n');
+  copyText(txt,e.currentTarget)});
+$('#rPdf').addEventListener('click',e=>{const o=$('#rOut'),btn=e.currentTarget;if(!o._R)return;
+  o._R.forEach((R,i)=>setTimeout(()=>exportPdf(R.sh,R.J,'Work report',dFy(o._a)+' - '+dFy(o._b),R.J.name,fileBase(R.J.name)+dayKey(o._a)+'-to-'+dayKey(o._b)+'.pdf',btn,R.ex,R.c),i*700))});
+
 /* ---------- paid ---------- */
 $$('[data-paid]').forEach(btn=>btn.addEventListener('click',()=>{
   const J=cur(),list=sorted(shiftsOf(J.id)),ex=expOf(J.id);if(!list.length&&!ex.length)return;
@@ -1171,6 +1255,7 @@ $$('[data-paid]').forEach(btn=>btn.addEventListener('click',()=>{
       const times=list.map(s=>s.start).concat(ex.map(x=>x.date)),ends=list.map(s=>s.end).concat(ex.map(x=>x.date));
       S.periods.push({id:uid(),jobId:J.id,jobName:J.name,pay:{...J},paidAt:Date.now(),rate:J.type==='hourly'?J.rate:0,hours:+h.toFixed(4),total:+c.total.toFixed(2),expTotal:+et.toFixed(2),days:daysOf(list),from:Math.min(...times),to:Math.max(...ends),shifts:list.map(s=>({...s})),expenses:ex.map(x=>({...x}))});
       S.shifts=S.shifts.filter(s=>!ids.has(s.id));S.expenses=S.expenses.filter(x=>!eids.has(x.id));
+      if(S.gl.auth&&S.gl.jobId===J.id){const pp=S.periods[S.periods.length-1];S.gl.payq=(S.gl.payq||[]).concat([{id:pp.id,amt:+(c.total+et).toFixed(2)}])}
       histFilter='all';save();closeSheet();location.hash='history';render();
     };
   });
@@ -1266,7 +1351,15 @@ async function glSync(){
       g.sent[e.id]={pn:e.pn,h};
     }
     for(const id of Object.keys(g.sent))if(!seen.has(id)){const r=byId.get(id);if(r){list.splice(list.indexOf(r),1);changed=true}delete g.sent[id]}
+    const done=[];
+    for(const q of (g.payq||[])){
+      const earned=list.filter(e=>e.kind!=='pay').reduce((s,e)=>s+(+e.pay||0),0),paid=list.reduce((s,e)=>s+(e.kind==='pay'?(+e.amt||0):(+e.pd||0)),0);
+      const add=Math.min(q.amt,earned-paid);
+      if(add>0.005&&!list.some(e=>e.id==='scpay_'+q.id)){list.push({id:'scpay_'+q.id,u:uidv,kind:'pay',d:dayKey(Date.now()),amt:+add.toFixed(2),pn:'',m:'Other',t:'Marked paid in Shift clock'});changed=true}
+      done.push(q.id);
+    }
     if(changed)await glApi('ts/'+uidv,'PUT',JSON.stringify(list));
+    if(done.length)g.payq=(g.payq||[]).filter(q=>!done.includes(q.id));
     g.status='ok';g.last=Date.now();
   }catch(e){g.status=e.message==='auth'?'':e.message==='denied'?'denied':'off'}
   finally{glBusy=false;try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}render()}
@@ -1323,7 +1416,7 @@ $('#glBox').addEventListener('click',async e=>{
     m.style.color='';m.textContent='If that email has an account, a reset link is on its way. Check your inbox and spam.';
   }
   if(id==='glNow'){S.gl.status='';render();glSync()}
-  if(id==='glOut'){S.gl.auth=null;S.gl.sent={};S.gl.status='';S.gl.name='';save();render()}
+  if(id==='glOut'){S.gl.auth=null;S.gl.sent={};S.gl.payq=[];S.gl.status='';S.gl.name='';save();render()}
 });
 $('#glBox').addEventListener('change',e=>{
   if(e.target.id!=='glJob')return;
